@@ -1,0 +1,24 @@
+{
+  "scheduling": {
+    "enable": true,
+    "httpRsvpEnable": true,
+    "httpRsvpLinkExpiry": 7776000000,
+    "httpRsvpUrl": null,
+    "autoAddInvitations": false,
+    "maxItipSize": 524288,
+    "maxRecipients": 100,
+    "emailTemplate": null,
+    "httpRsvpTemplate": null
+  },
+  "services": {
+    "caldav": { "cleartext": false, "hostname": null },
+    "carddav": { "cleartext": false, "hostname": null },
+    "webdav": { "cleartext": false, "hostname": null }
+  },
+  "roles": {
+    "User": {
+      "enabled": ["calendarAlarmsSend", "calendarSchedulingReceive", "calendarSchedulingSend", "davCalGet", "davCalPut", "davCalQuery", "jmapCalendarGet", "jmapCalendarEventGet"],
+      "disabled": []
+    }
+  }
+}
