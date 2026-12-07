@@ -4,7 +4,7 @@
     "httpRsvpEnable": true,
     "httpRsvpLinkExpiry": 7776000000,
     "httpRsvpUrl": null,
-    "autoAddInvitations": false,
+    "autoAddInvitations": true,
     "maxItipSize": 524288,
     "maxRecipients": 100,
     "emailTemplate": null,
