@@ -37,9 +37,3 @@ Applying (render) is not part of v0; a drift is resolved by editing the declarat
 `cargo test`; the nix package is built by the deployer, nixcal. cmlp is a git dependency pinned by revision in `Cargo.toml`.
 
 License: LGPL-3.0-or-later (COPYING, COPYING.LESSER).
-
-## Design direction
-
-Design decisions for the system this repository is part of.
-
-- Meeting links use paths, not per-person subdomains.
