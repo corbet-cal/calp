@@ -20,6 +20,10 @@ fn read(path: &str) -> Result<String, String> {
 fn run() -> Result<u8, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["--version"] => {
+            println!("calp {}", env!("CARGO_PKG_VERSION"));
+            Ok(0)
+        }
         ["drift", decl, snap] => {
             let (report, code) = calp::drift(&read(decl)?, &read(snap)?)?;
             print!("{report}");
@@ -32,7 +36,7 @@ fn run() -> Result<u8, String> {
             }
             Ok(0)
         }
-        _ => Err("usage: calp drift <calendar.json> <snapshot|-> | calp show <snapshot|->".into()),
+        _ => Err("usage: calp drift <calendar.json> <snapshot|-> | calp show <snapshot|-> | calp --version".into()),
     }
 }
 
