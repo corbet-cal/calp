@@ -34,7 +34,11 @@ pub fn is_calendar_permission(name: &str) -> bool {
 
 /// The cmlp allow-list used to read a snapshot: calp keeps the wider types,
 /// then narrows them itself.
+// Domain is listed only so a reference to it (SystemSettings.defaultDomainId on every real server) resolves by key;
+// calp reads nothing of it.
 const CMLP_CONFIG: &str = r#"
+[collections.Domain]
+match = ["name"]
 [collections.Role]
 match = ["description"]
 [singletons.CalendarScheduling]
@@ -216,6 +220,16 @@ mod tests {
     #[test]
     fn no_drift_ignores_foreign_keys() {
         let s = snap(50, "\"calendarSchedulingSend\":true,\"davCalGet\":true,\"emailSend\":true");
+        let (report, code) = drift(DECL, &s).unwrap();
+        assert_eq!((code, report.as_str()), (0, "no drift\n"));
+    }
+
+    #[test]
+    fn a_settings_reference_to_a_domain_is_no_error() {
+        // A real server's SystemSettings names its default domain by id; the snapshot then holds that Domain too.
+        let s = snap(50, "\"calendarSchedulingSend\":true,\"davCalGet\":true")
+            .replace("\"defaultHostname\":\"mx.example.org\"", "\"defaultHostname\":\"mx.example.org\",\"defaultDomainId\":\"#domain-2\"")
+            + "{\"@type\":\"upsert\",\"object\":\"x:Domain\",\"matchOn\":[\"name\"],\"value\":{\"domain-2\":{\"name\":\"example.org\"}}}\n";
         let (report, code) = drift(DECL, &s).unwrap();
         assert_eq!((code, report.as_str()), (0, "no drift\n"));
     }
