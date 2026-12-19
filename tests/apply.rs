@@ -109,6 +109,19 @@ fn the_applied_server_shows_no_drift_and_a_second_apply_is_empty() {
 }
 
 #[test]
+fn an_exported_declaration_has_no_drift_against_its_snapshot() {
+    let text = calp::export(SNAPSHOT).unwrap();
+    let d: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(d["roles"]["User"]["enabled"], json!(["calendarSchedulingSend", "davCalGet", "davCalPut", "jmapCalendarGet"]));
+    assert_eq!(d["services"].as_object().unwrap().len(), 8 - 5);
+    assert_eq!(d["scheduling"]["maxRecipients"], 100);
+    assert!(!text.contains("emailSend") && !text.contains("imap"));
+    let (report, code) = calp::drift(&text, SNAPSHOT).unwrap();
+    assert_eq!((code, report.as_str()), (0, "no drift\n"));
+    assert!(calp::apply(&text, SNAPSHOT).unwrap().lines.is_empty());
+}
+
+#[test]
 fn nothing_to_do_prints_nothing() {
     let first = calp::apply(DECLARATION, SNAPSHOT).unwrap();
     let after = simulate(SNAPSHOT, &first.lines);
@@ -185,6 +198,13 @@ mod cli {
         assert_eq!(String::from_utf8(o.stdout).unwrap().lines().count(), 3);
         let err = String::from_utf8(o.stderr).unwrap();
         assert!(err.contains("maxRecipients: plan=50 server=100") && err.contains("calp apply: 3 line(s)"), "{err}");
+    }
+
+    #[test]
+    fn export_prints_a_declaration() {
+        let o = calp(&["export", SNAP]);
+        assert_eq!(o.status.code(), Some(0));
+        assert!(String::from_utf8(o.stdout).unwrap().contains("\"roles\""));
     }
 
     #[test]

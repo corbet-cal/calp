@@ -197,6 +197,35 @@ pub fn from_snapshot(snapshot: &str) -> Result<Plan, String> {
     Ok(owned_slice(&server_plan(snapshot)?))
 }
 
+/// The declaration (`calendar.json` text) that matches a snapshot: what `from_declaration` reads back into the same calendar-owned objects.
+/// This is how a declaration is first written from a live server.
+pub fn export(snapshot: &str) -> Result<String, String> {
+    let plan = from_snapshot(snapshot)?;
+    let mut out = Map::new();
+    if let Some(Entry::Singleton(s)) = plan.get("CalendarScheduling") {
+        out.insert("scheduling".into(), s.clone());
+    }
+    if let Some(Entry::Singleton(s)) = plan.get("SystemSettings") {
+        if let Some(services) = s.get("services") {
+            out.insert("services".into(), services.clone());
+        }
+    }
+    if let Some(Entry::Collection { items, .. }) = plan.get("Role") {
+        let names = |v: &Value, k: &str| -> Vec<Value> {
+            // a map's keys come out sorted: serde_json maps are ordered
+            v.get(k).and_then(Value::as_object).map(|m| m.keys().cloned().map(Value::String).collect()).unwrap_or_default()
+        };
+        let roles: Map<String, Value> = items
+            .iter()
+            .map(|(desc, v)| (desc.clone(), json!({"enabled": names(v, "enabledPermissions"), "disabled": names(v, "disabledPermissions")})))
+            .collect();
+        out.insert("roles".into(), Value::Object(roles));
+    }
+    let mut text = serde_json::to_string_pretty(&Value::Object(out)).map_err(|e| e.to_string())?;
+    text.push('\n');
+    Ok(text)
+}
+
 /// What `apply` decided.
 #[derive(Debug, PartialEq)]
 pub struct Applied {

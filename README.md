@@ -31,9 +31,10 @@ Every key is optional. Unknown keys, services other than the three above and non
 ```
 stalwart-cli snapshot ... | calp drift calendar.json -
 calp show snapshot.ndjson
+calp export snapshot.ndjson > calendar.json
 ```
 
-`drift` exits 0 (no drift), 1 (drift, report on stdout) or 2 (error). `show` prints the calendar-owned objects of a snapshot in cmlp's plan file format.
+`drift` exits 0 (no drift), 1 (drift, report on stdout) or 2 (error). `show` prints the calendar-owned objects of a snapshot in cmlp's plan file format; `export` prints them as a declaration (`calendar.json`), which is how a first declaration is written from a live server.
 
 ```
 stalwart-cli snapshot ... | calp apply calendar.json - | stalwart-cli apply --stdin

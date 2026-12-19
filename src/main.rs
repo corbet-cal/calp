@@ -3,13 +3,14 @@
 
 //! `calp drift <calendar.json> <snapshot|->`: exit 0 no drift, 1 drift, 2 error.
 //! `calp show <snapshot|->` prints the calendar-owned objects of a snapshot as a declaration plan.
+//! `calp export <snapshot|->` prints them as a `calendar.json` declaration (the way a declaration is first written from a live server).
 //! `calp apply [--dry-run] <calendar.json> <snapshot|->` prints the NDJSON that `stalwart-cli apply --stdin` reads (nothing with
 //! `--dry-run`); what changes and what is left alone goes to standard error. Exit 0 done or nothing to do, 2 error.
 
 use std::io::Read;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: calp drift <calendar.json> <snapshot|-> | calp apply [--dry-run] <calendar.json> <snapshot|-> | calp show <snapshot|-> | calp --version";
+const USAGE: &str = "usage: calp drift <calendar.json> <snapshot|-> | calp apply [--dry-run] <calendar.json> <snapshot|-> | calp show <snapshot|-> | calp export <snapshot|-> | calp --version";
 
 fn read(path: &str) -> Result<String, String> {
     if path == "-" {
@@ -38,6 +39,10 @@ fn run() -> Result<u8, String> {
             for (ty, e) in &plan {
                 print!("{}", cmlp::plan::file_text(ty, e));
             }
+            Ok(0)
+        }
+        ["export", snap] => {
+            print!("{}", calp::export(&read(snap)?)?);
             Ok(0)
         }
         ["apply", rest @ ..] => {
