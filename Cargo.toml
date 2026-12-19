@@ -1,9 +1,9 @@
 [package]
 name = "calp"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.75"
-description = "Calendar plan tool: the calendar-owned Stalwart objects, read from a declaration and from a live snapshot, and their drift"
+description = "Calendar plan tool: the calendar-owned Stalwart objects, read from a declaration and from a live snapshot, their drift and their apply"
 license = "LGPL-3.0-or-later"
 repository = "https://forge.corbet.ch/corbet-cal/calp"
 readme = "README.md"

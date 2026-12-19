@@ -1,0 +1,40 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# Copyright (C) 2026 Julian Corbet
+# The drift report of the declared calendar settings. READ ONLY: one `stalwart-cli snapshot` of the types calp reads (the management API
+# of the server) and one offline `calp drift` of that snapshot against the declaration (default /plan/calendar.json, from the ConfigMap stalwart-plan).
+# Nothing here writes to Stalwart.
+#
+# Exit code (calp's own): 0 = no drift, 1 = the server differs from the declaration (the report is printed), 2 = an error. Any non-zero code
+# fails the Job, which is the signal the fleet already alerts on (JobFailed, cleared by the next run that succeeds).
+set -euo pipefail
+
+# The same admin identity as the other mail jobs: STALWART_RECOVERY_ADMIN is "user:password". The CLI reads it from its own environment
+# variables, never from the command line (an argument shows in the process list).
+: "${STALWART_RECOVERY_ADMIN:?the admin credential is not set}"
+: "${STALWART_URL:?the management API URL of the server is not set}"
+export STALWART_URL
+export STALWART_USER="${STALWART_RECOVERY_ADMIN%%:*}"
+export STALWART_PASSWORD="${STALWART_RECOVERY_ADMIN#*:}"
+unset STALWART_RECOVERY_ADMIN
+# The TLS of the pod is verified against the cluster bundle (mounted at /ca), as the other mail jobs do; there is no -k.
+export SSL_CERT_FILE="${CALP_CA:-/ca/ca.crt}"
+export HOME=/tmp
+
+DECL="${CALP_DECLARATION:-/plan/calendar.json}"
+snap="${CALP_SNAPSHOT:-/tmp/calendar-snapshot.ndjson}"
+# The types calp reads: its two singletons, the roles, and the domain the settings name as their default. The other objects they point at are
+# not read: the CLI refuses a snapshot with a dangling reference unless the type is named here, and the reference is then dropped.
+stalwart-cli snapshot --quiet --allow-unresolved "${CALP_UNRESOLVED:-Tenant,AcmeProvider,DnsServer,PublicKey,Certificate,Directory}" --output "$snap" CalendarScheduling SystemSettings Role Domain \
+  || { echo "calp-drift: the snapshot of the server failed" >&2; exit 2; }
+
+set +e
+calp drift "$DECL" "$snap"
+rc=$?
+set -e
+case "$rc" in
+  0) echo "calp-drift: no drift" ;;
+  1) echo "calp-drift: DRIFT: the server differs from the declaration in git (report above); the declaration is what is wanted, the server is what runs" >&2 ;;
+  *) echo "calp-drift: error (calp exit $rc)" >&2 ;;
+esac
+exit "$rc"

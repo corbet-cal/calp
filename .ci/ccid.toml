@@ -4,19 +4,25 @@ project = "calp"
 [render]
 render_schema = 3
 
-# Clippy with warnings denied and the tests, in one verify job. There is no rustfmt gate: the code was never formatted by it.
+# Clippy with warnings denied and the tests, and the offline test of the two scripts, in one verify job. There is no rustfmt gate: the code was never formatted by it.
 [checks.rust]
 kind = "cargo"
 actions = ["clippy", "test"]
 
+# The offline test of the shipped scripts, against stubs of stalwart-cli and calp.
+[checks.tools]
+kind = "commands"
+cache = false
+commands = [["bash", "tests/tools.sh", "tools/calp-drift", "tools/calp-apply"]]
+
 [jobs.verify]
 scheduler = "forgejo"
 runs_on = "linux"
-checks = ["rust"]
+checks = ["rust", "tools"]
 workflow = "ci"
 command = ["ccid:run-declared-checks"]
 
-# The release is the calendar plan tool as one static Linux binary (x86_64, musl) plus SHA256SUMS, built only when a release is dispatched.
+# The release is the calendar plan tool as one static Linux binary (x86_64, musl) and an archive of its job scripts, plus SHA256SUMS, built only when a release is dispatched.
 [checks.release-build]
 kind = "commands"
 commands = [["bash", ".ci/release-build.sh"]]

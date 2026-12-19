@@ -8,9 +8,9 @@
 //! `stalwart-cli snapshot` and reports drift. The plan model, the snapshot
 //! reader and the diff are cmlp's; calp only selects and shapes.
 
-use cmlp::{config::Config, diff, normalize, plan::{Entry, Plan}};
+use cmlp::{config::Config, diff, normalize, plan::{Entry, Plan}, render};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Keys of `SystemSettings.services` that calp owns.
 pub const OWNED_SERVICES: &[&str] = &["caldav", "carddav", "webdav"];
@@ -148,7 +148,12 @@ pub fn from_declaration(text: &str) -> Result<Plan, String> {
             }
         }
     }
-    Ok(assemble(obj.get("scheduling").cloned(), services, roles))
+    let scheduling = match obj.get("scheduling") {
+        None => None,
+        Some(v) if v.is_object() => Some(v.clone()),
+        Some(_) => return Err("scheduling: expected an object".into()),
+    };
+    Ok(assemble(scheduling, services, roles))
 }
 
 fn body_with_description(desc: &str, mut body: Value) -> Value {
@@ -156,10 +161,16 @@ fn body_with_description(desc: &str, mut body: Value) -> Value {
     body
 }
 
-/// Extract the calendar-owned objects from a `stalwart-cli snapshot`.
-pub fn from_snapshot(snapshot: &str) -> Result<Plan, String> {
+/// The snapshot as cmlp normalizes it with calp's allow-list: the whole `CalendarScheduling` and `SystemSettings`
+/// singletons and every `Role`, not yet narrowed to what calp owns. `apply` needs the foreign parts too, because a
+/// map-valued property (`services`, `enabledPermissions`) is written whole.
+fn server_plan(snapshot: &str) -> Result<Plan, String> {
     let cfg = Config::parse(CMLP_CONFIG)?;
-    let (plan, _) = normalize::normalize(snapshot, &cfg)?;
+    Ok(normalize::normalize(snapshot, &cfg)?.0)
+}
+
+/// Narrow a normalized snapshot to the calendar-owned objects.
+fn owned_slice(plan: &Plan) -> Plan {
     let scheduling = match plan.get("CalendarScheduling") {
         Some(Entry::Singleton(v)) => Some(v.clone()),
         _ => None,
@@ -178,7 +189,152 @@ pub fn from_snapshot(snapshot: &str) -> Result<Plan, String> {
             }
         }
     }
-    Ok(assemble(scheduling, services, roles))
+    assemble(scheduling, services, roles)
+}
+
+/// Extract the calendar-owned objects from a `stalwart-cli snapshot`.
+pub fn from_snapshot(snapshot: &str) -> Result<Plan, String> {
+    Ok(owned_slice(&server_plan(snapshot)?))
+}
+
+/// What `apply` decided.
+#[derive(Debug, PartialEq)]
+pub struct Applied {
+    /// The NDJSON for `stalwart-cli apply --stdin`, one object per line; empty when the server already holds the declaration.
+    pub lines: Vec<String>,
+    /// What differs between declaration and server, in cmlp's drift report format (`no drift` when nothing).
+    pub report: String,
+    /// Calendar-owned things that exist on the server and that the declaration does not mention. apply never removes them.
+    pub left: Vec<String>,
+}
+
+/// The server's value of a permission map with the calendar names replaced by the declared ones: the map is written whole,
+/// so the permissions that are not calp's must travel along unchanged.
+fn merged_permissions(server: Option<&Value>, declared: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    if let Some(Value::Object(m)) = server {
+        for (k, v) in m {
+            if !is_calendar_permission(k) {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    out.extend(declared.iter().map(|(k, v)| (k.clone(), v.clone())));
+    out
+}
+
+/// The smallest apply that brings the calendar-owned objects of the server to the declaration, as the NDJSON that
+/// `stalwart-cli apply --stdin` reads (rendered by cmlp's `render`, so the lines have the shape of every other plan apply).
+///
+/// * `CalendarScheduling` (update): only the declared fields that differ.
+/// * `SystemSettings` (update): the `services` property, whole: the server's own services (imap, jmap, ...) with
+///   the declared `caldav`, `carddav`, `webdav` written over them.
+/// * `Role` (upsert by description): the permission maps that differ, whole: the server's non-calendar permissions with the
+///   declared calendar ones. A role the declaration names but the server lacks is an error: calp creates no roles.
+///
+/// It prunes nothing: calendar objects, services and fields that exist on the server but not in the declaration are listed in
+/// `left`. Nothing is returned (an error) when anything is wrong, so no half plan is ever emitted.
+pub fn apply(declaration: &str, snapshot: &str) -> Result<Applied, String> {
+    let want = from_declaration(declaration)?;
+    let server = server_plan(snapshot)?;
+    let have = owned_slice(&server);
+    let report = diff::report(&diff::diff(&want, &have));
+    let mut change = Plan::new();
+    let mut left = Vec::new();
+    let mut problems = Vec::new();
+
+    // CalendarScheduling
+    let server_scheduling = match server.get("CalendarScheduling") {
+        Some(Entry::Singleton(Value::Object(m))) => Some(m),
+        _ => None,
+    };
+    match want.get("CalendarScheduling") {
+        Some(Entry::Singleton(Value::Object(w))) => {
+            let fields: Map<String, Value> = w
+                .iter()
+                .filter(|(k, v)| server_scheduling.and_then(|h| h.get(*k)) != Some(*v))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            if !fields.is_empty() {
+                change.insert("CalendarScheduling".into(), Entry::Singleton(Value::Object(fields)));
+            }
+            for k in server_scheduling.into_iter().flat_map(|h| h.keys()).filter(|k| !w.contains_key(*k)) {
+                left.push(format!("CalendarScheduling.{k}"));
+            }
+        }
+        _ => {
+            if server_scheduling.is_some() {
+                left.push("CalendarScheduling".to_string());
+            }
+        }
+    }
+
+    // SystemSettings.services
+    let want_services = match want.get("SystemSettings") {
+        Some(Entry::Singleton(v)) => v.get("services").and_then(Value::as_object).cloned().unwrap_or_default(),
+        _ => Map::new(),
+    };
+    let server_settings = match server.get("SystemSettings") {
+        Some(Entry::Singleton(v)) => Some(v),
+        _ => None,
+    };
+    let server_services = server_settings.and_then(|v| v.get("services")).and_then(Value::as_object);
+    if want_services.iter().any(|(k, v)| server_services.and_then(|s| s.get(k)) != Some(v)) {
+        if server_settings.is_none() {
+            problems.push("the snapshot has no SystemSettings, so the services of the server are not known".to_string());
+        } else {
+            let mut all = server_services.cloned().unwrap_or_default();
+            all.extend(want_services.iter().map(|(k, v)| (k.clone(), v.clone())));
+            change.insert("SystemSettings".into(), Entry::Singleton(json!({ "services": all })));
+        }
+    }
+    for k in OWNED_SERVICES {
+        if server_services.is_some_and(|s| s.contains_key(*k)) && !want_services.contains_key(*k) {
+            left.push(format!("services.{k}"));
+        }
+    }
+
+    // Role permissions
+    let server_roles = match server.get("Role") {
+        Some(Entry::Collection { items, .. }) => items.clone(),
+        _ => BTreeMap::new(),
+    };
+    let mut role_changes = BTreeMap::new();
+    let mut declared_roles = Vec::new();
+    if let Some(Entry::Collection { items, .. }) = want.get("Role") {
+        for (desc, body) in items {
+            declared_roles.push(desc.clone());
+            let Some(on_server) = server_roles.get(desc) else {
+                problems.push(format!("Role {desc} is not on the server (calp creates no roles)"));
+                continue;
+            };
+            let mut out = Map::new();
+            for field in ["enabledPermissions", "disabledPermissions"] {
+                let declared = perm_map(body.get(field));
+                if perm_map(on_server.get(field)) != declared {
+                    out.insert(field.to_string(), Value::Object(merged_permissions(on_server.get(field), &declared)));
+                }
+            }
+            if !out.is_empty() {
+                out.insert("description".into(), Value::String(desc.clone()));
+                role_changes.insert(desc.clone(), Value::Object(out));
+            }
+        }
+    }
+    if !role_changes.is_empty() {
+        change.insert("Role".into(), Entry::Collection { match_on: vec!["description".into()], items: role_changes });
+    }
+    if let Some(Entry::Collection { items, .. }) = have.get("Role") {
+        for desc in items.keys().filter(|d| !declared_roles.contains(d)) {
+            left.push(format!("Role {desc}"));
+        }
+    }
+
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    let rendered = render::render(&change, &render::Secrets { env: HashMap::new(), dir: None })?;
+    Ok(Applied { lines: rendered.lines, report, left })
 }
 
 /// Drift report and exit code (0 = none, 1 = drift) of declaration vs snapshot.

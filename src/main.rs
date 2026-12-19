@@ -3,9 +3,13 @@
 
 //! `calp drift <calendar.json> <snapshot|->`: exit 0 no drift, 1 drift, 2 error.
 //! `calp show <snapshot|->` prints the calendar-owned objects of a snapshot as a declaration plan.
+//! `calp apply [--dry-run] <calendar.json> <snapshot|->` prints the NDJSON that `stalwart-cli apply --stdin` reads (nothing with
+//! `--dry-run`); what changes and what is left alone goes to standard error. Exit 0 done or nothing to do, 2 error.
 
 use std::io::Read;
 use std::process::ExitCode;
+
+const USAGE: &str = "usage: calp drift <calendar.json> <snapshot|-> | calp apply [--dry-run] <calendar.json> <snapshot|-> | calp show <snapshot|-> | calp --version";
 
 fn read(path: &str) -> Result<String, String> {
     if path == "-" {
@@ -36,7 +40,30 @@ fn run() -> Result<u8, String> {
             }
             Ok(0)
         }
-        _ => Err("usage: calp drift <calendar.json> <snapshot|-> | calp show <snapshot|-> | calp --version".into()),
+        ["apply", rest @ ..] => {
+            let (dry, files) = match rest {
+                ["--dry-run", files @ ..] => (true, files),
+                files => (false, files),
+            };
+            let [decl, snap] = files else { return Err(USAGE.into()) };
+            let applied = calp::apply(&read(decl)?, &read(snap)?)?;
+            eprint!("{}", applied.report);
+            for l in &applied.left {
+                eprintln!("left alone (on the server, not declared): {l}");
+            }
+            eprintln!(
+                "calp apply: {} line(s){}",
+                applied.lines.len(),
+                if dry { " (dry run: nothing printed)" } else { "" }
+            );
+            if !dry {
+                for l in &applied.lines {
+                    println!("{l}");
+                }
+            }
+            Ok(0)
+        }
+        _ => Err(USAGE.into()),
     }
 }
 

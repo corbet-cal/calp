@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The files of a calp release, made by the release run (`ccid release build`; the tests ran on the commit):
 #   calp-v<version>-x86_64-unknown-linux-musl   the calendar plan tool as one static executable (musl, linked by the toolchain's own rust-lld)
+#   calp-tools-v<version>.tar.gz                its job scripts (calp-drift, calp-apply), under bin/
 # The version and the output directory come from the release run; promotion adds SHA256SUMS.
 set -euo pipefail
 : "${CCID_RELEASE_DIR:?run by ccid release build}"
@@ -34,3 +35,12 @@ install -m 0755 "$CARGO_TARGET_DIR/$target/release/calp" "$out"
 file -b "$out" | grep -q 'static' || { echo "calp is not statically linked: $(file -b "$out")" >&2; exit 1; }
 [ "$(env -i "$out" --version)" = "calp $CCID_RELEASE_VERSION" ] || { echo "calp --version does not name $CCID_RELEASE_VERSION" >&2; exit 1; }
 if grep -a -q -E "$work|$cargo_home|$sysroot" "$out"; then echo "a build path is left in calp" >&2; exit 1; fi
+
+# The scripts of the jobs, as one archive: tools/ keeps its names under bin/, executable, the same bytes for the same commit. They need bash, stalwart-cli and calp
+# at the place they run.
+mkdir -p "$work/pack/bin"
+for tool in tools/calp-*; do install -m 0755 "$tool" "$work/pack/bin/$(basename "$tool")"; done
+tools="$CCID_RELEASE_DIR/calp-tools-v${CCID_RELEASE_VERSION}.tar.gz"
+tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner -C "$work/pack" -cf - bin | gzip -n -9 >"$tools"
+for t in calp-drift calp-apply; do tar -tzf "$tools" | grep -q "^bin/$t\$" || { echo "the tools archive lacks $t" >&2; exit 1; }; done
+if tar -xzOf "$tools" | grep -a -q -E "$work|$cargo_home"; then echo "a build path is left in the tools archive" >&2; exit 1; fi

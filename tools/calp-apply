@@ -1,0 +1,38 @@
+#!/bin/bash
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# Copyright (C) 2026 Julian Corbet
+# The applier of the declared calendar settings: one `stalwart-cli snapshot` (the live state calp needs, because a permission map or the services
+# are written whole), `calp apply` (the smallest change from that snapshot to the declaration, as NDJSON; nothing when the server already
+# matches), and `stalwart-cli apply --stdin` for those lines. Idempotent: a second run finds nothing to do.
+#
+# CALP_APPLY_DRY_RUN=1: the lines are still made, and the CLI only parses and validates them (stalwart-cli apply --dry-run); nothing changes on the server.
+# Exit code: 0 = applied or nothing to do, 2 = calp refused (the declaration or the snapshot is wrong; nothing was applied), anything else = the CLI's own.
+set -euo pipefail
+
+: "${STALWART_RECOVERY_ADMIN:?the admin credential is not set}"
+: "${STALWART_URL:?the management API URL of the server is not set}"
+export STALWART_URL
+export STALWART_USER="${STALWART_RECOVERY_ADMIN%%:*}"
+export STALWART_PASSWORD="${STALWART_RECOVERY_ADMIN#*:}"
+unset STALWART_RECOVERY_ADMIN
+export SSL_CERT_FILE="${CALP_CA:-/ca/ca.crt}"
+export HOME=/tmp
+
+DECL="${CALP_DECLARATION:-/plan/calendar.json}"
+snap="${CALP_SNAPSHOT:-/tmp/calendar-snapshot.ndjson}"
+lines="${CALP_LINES:-/tmp/calendar-apply.ndjson}"
+stalwart-cli snapshot --quiet --allow-unresolved "${CALP_UNRESOLVED:-Tenant,AcmeProvider,DnsServer,PublicKey,Certificate,Directory}" --output "$snap" CalendarScheduling SystemSettings Role Domain \
+  || { echo "calp-apply: the snapshot of the server failed" >&2; exit 2; }
+
+# calp prints the report and what it leaves alone on standard error; its lines go to the file, so a refusal leaves no half plan behind.
+rm -f "$lines"
+calp apply "$DECL" "$snap" >"$lines" || { rc=$?; echo "calp-apply: calp refused (exit $rc); nothing applied" >&2; exit "$rc"; }
+
+if [ ! -s "$lines" ]; then
+  echo "calp-apply: nothing to change"
+  exit 0
+fi
+dry=()
+[ "${CALP_APPLY_DRY_RUN:-0}" = 1 ] && dry=(--dry-run)
+stalwart-cli apply --stdin "${dry[@]}" <"$lines"
+if [ "${CALP_APPLY_DRY_RUN:-0}" = 1 ]; then echo "calp-apply: dry run, validated only"; else echo "calp-apply: applied"; fi
