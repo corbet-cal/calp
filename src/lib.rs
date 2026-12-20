@@ -308,10 +308,18 @@ pub fn apply(declaration: &str, snapshot: &str) -> Result<Applied, String> {
         _ => None,
     };
     let server_services = server_settings.and_then(|v| v.get("services")).and_then(Value::as_object);
-    if want_services.iter().any(|(k, v)| server_services.and_then(|s| s.get(k)) != Some(v)) {
+    if !want_services.is_empty() {
+        // The services property is written whole. A snapshot that lacks it, or that holds none of the server's own services
+        // (imap, jmap, smtp, ...), is not a snapshot of a working server: writing the declared three over it would erase the rest.
+        let foreign = server_services.is_some_and(|s| s.keys().any(|k| !OWNED_SERVICES.contains(&k.as_str())));
         if server_settings.is_none() {
             problems.push("the snapshot has no SystemSettings, so the services of the server are not known".to_string());
-        } else {
+        } else if !foreign {
+            problems.push(
+                "the snapshot's SystemSettings has no services besides caldav, carddav and webdav (none at all, or only those): refusing to write the services property over it"
+                    .to_string(),
+            );
+        } else if want_services.iter().any(|(k, v)| server_services.and_then(|s| s.get(k)) != Some(v)) {
             let mut all = server_services.cloned().unwrap_or_default();
             all.extend(want_services.iter().map(|(k, v)| (k.clone(), v.clone())));
             change.insert("SystemSettings".into(), Entry::Singleton(json!({ "services": all })));

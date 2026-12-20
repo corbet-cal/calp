@@ -19,6 +19,9 @@ case "$1" in
     echo "$@" > "$STUB_DIR/apply-args"
     cat > "$STUB_DIR/applied.ndjson"
     exit "${STUB_APPLY_RC:-0}" ;;
+  create)
+    echo "$@" >> "$STUB_DIR/create-args"
+    exit "${STUB_CREATE_RC:-0}" ;;
 esac
 S
 cat > "$work/bin/calp" <<'S'
@@ -37,7 +40,7 @@ export CALP_DECLARATION="$work/calendar.json" CALP_CA=/dev/null CALP_SNAPSHOT="$
 export STALWART_URL=https://stalwart.invalid:8443 STALWART_RECOVERY_ADMIN=admin:p:a:ss
 fail() { echo "FAIL: $*" >&2; cat "$work/out" >&2 2>/dev/null; exit 1; }
 run() { set +e; bash "$1" >"$work/out" 2>&1; rc=$?; set -e; }
-reset() { rm -f "$work"/calp-args "$work"/apply-args "$work"/applied.ndjson "$work"/lines.ndjson; }
+reset() { rm -f "$work"/create-args "$work"/calp-args "$work"/apply-args "$work"/applied.ndjson "$work"/lines.ndjson; }
 
 # calp-drift
 reset
@@ -68,11 +71,26 @@ STUB_CALP_LINES='{"@type":"update","object":"CalendarScheduling","value":{"maxRe
 grep -q maxRecipients "$work/applied.ndjson" || fail "lines did not reach the CLI"
 grep -q "calp-apply: applied" "$work/out" || fail "applied message"
 grep -q "p:a:ss" "$work/out" && fail "credential leaked to output"
+[ ! -e "$work/create-args" ] || fail "settings were reloaded for a plan that did not touch SystemSettings"
+
+# a plan that touched SystemSettings: the settings are reloaded, after the apply
+reset
+STUB_CALP_LINES='{"@type":"update","object":"SystemSettings","value":{"services":{}}}' run "$apply"; [ "$rc" = 0 ] || fail "settings rc=$rc"
+[ "$(cat "$work/create-args")" = "create Action/ReloadSettings --json {}" ] || fail "reload args: $(cat "$work/create-args" 2>/dev/null)"
+grep -q "settings reloaded" "$work/out" || fail "reload message"
+# a refused reload is the Job's failure, and says the plan is in place
+STUB_CREATE_RC=1 STUB_CALP_LINES='{"@type":"update","object":"SystemSettings","value":{}}' run "$apply"; [ "$rc" = 1 ] || fail "refused reload rc=$rc"
+grep -q "ReloadSettings was refused" "$work/out" || fail "refused reload message"
+# an apply the CLI refuses never reaches the reload
+reset
+STUB_APPLY_RC=3 STUB_CALP_LINES='{"@type":"update","object":"SystemSettings","value":{}}' run "$apply"; [ "$rc" = 3 ] || fail "cli failure before reload rc=$rc"
+[ ! -e "$work/create-args" ] || fail "reload ran after a failed apply"
 
 # dry run: the CLI only validates
 reset
-CALP_APPLY_DRY_RUN=1 STUB_CALP_LINES='{"@type":"update","object":"CalendarScheduling","value":{}}' run "$apply"; [ "$rc" = 0 ] || fail "dry rc=$rc"
+CALP_APPLY_DRY_RUN=1 STUB_CALP_LINES='{"@type":"update","object":"SystemSettings","value":{}}' run "$apply"; [ "$rc" = 0 ] || fail "dry rc=$rc"
 [ "$(cat "$work/apply-args")" = "apply --stdin --dry-run" ] || fail "dry args: $(cat "$work/apply-args")"
+[ ! -e "$work/create-args" ] || fail "a dry run reloaded the settings"
 grep -q "dry run, validated only" "$work/out" || fail "dry message"
 
 # calp refuses: nothing reaches the CLI, calp's code is the exit code

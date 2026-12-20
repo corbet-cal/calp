@@ -53,9 +53,25 @@ What it needs the snapshot for: a map-valued property is written whole, so the p
 | `SystemSettings` | update | the `services` property only: the server's own services with the declared `caldav`, `carddav`, `webdav` written over them |
 | `Role` | upsert by `description` | per role, the `enabledPermissions` / `disabledPermissions` map that differs: the server's non-calendar permissions plus the declared calendar ones |
 
-Rules: it prunes nothing (calendar objects, services and fields that the server has and the declaration does not mention are listed on standard error as
+Rules: it refuses a snapshot whose `SystemSettings` has no `services`, or none besides caldav, carddav and webdav, when the declaration has services (the
+property is written whole: such a snapshot is not of a working server and the write would erase imap, jmap, smtp and the rest; exit 2, nothing printed). It prunes nothing (calendar objects, services and fields that the server has and the declaration does not mention are listed on standard error as
 "left alone"), it creates no role (a declared role the server lacks is an error), and on any error nothing is printed (exit 2). Report and summary go to
 standard error, the lines to standard output; `--dry-run` prints no lines. A second run after a successful apply finds nothing to do.
+
+### Limits worth knowing
+
+- **Left alone is still drift.** What apply will not remove (a service, a role or a scheduling field that the server has and the declaration does not mention) stays on
+  the server and `calp drift` keeps reporting it, so the declaration has to name it (or the server be changed by hand) before the drift job goes quiet.
+- **A role cannot be declared empty.** A role whose `enabled` and `disabled` lists are both empty is not part of the declaration (it reads as "not mentioned"), so the
+  declaration cannot say "this role has no calendar permission" and apply never takes the last calendar permission away from a role that is not declared.
+- **The foreign parts come from the normalized snapshot.** The permissions and services that travel along unchanged are read through cmlp's normalizer (sorted keys,
+  server-set fields such as `createdAt` dropped at any depth). They are plain names and flags, so nothing is lost today; a new server-set field inside `services` or a
+  permission map would be dropped on the next write.
+- **Roles are the mail plan's.** calp changes the calendar permissions of a role that exists; it never creates, renames or deletes one.
+- **The permission prefixes are code.** `calendar*`, `davCal*`, `jmapCalendar*`, `sysCalendar*` and `taskCalendar*` are `PERMISSION_PREFIXES` in `src/lib.rs`; the mail plan
+  must leave out the same five (its `omit_prefix`), and a new calendar permission family needs both changed together.
+- **Settings reload.** After a plan that touched `SystemSettings`, `calp-apply` runs the action ReloadSettings (`stalwart-cli create Action/ReloadSettings`), as the
+  other settings appliers do; that command line is inferred from the CLI's `Object/Variant` naming and has not run against a server yet.
 
 ## Job scripts
 

@@ -35,4 +35,15 @@ fi
 dry=()
 [ "${CALP_APPLY_DRY_RUN:-0}" = 1 ] && dry=(--dry-run)
 stalwart-cli apply --stdin "${dry[@]}" <"$lines"
-if [ "${CALP_APPLY_DRY_RUN:-0}" = 1 ]; then echo "calp-apply: dry run, validated only"; else echo "calp-apply: applied"; fi
+if [ "${CALP_APPLY_DRY_RUN:-0}" = 1 ]; then echo "calp-apply: dry run, validated only"; exit 0; fi
+
+# The server settings (the services) are read at start and on the action ReloadSettings: without it the change is in the registry but not in effect (cmlp-http-apply
+# runs the same action after every change of a singleton, verified in the rehearsal of 2026-11-28 there). Only a plan that touched SystemSettings needs it.
+# The CLI form of the JMAP action `x:Action/set create {"@type":"ReloadSettings"}` is `create Action/ReloadSettings` (the CLI names a variant as Object/Variant).
+# INFERRED, not yet run against the server: a refusal here fails the Job after the apply, so the plan is in place and the failure is visible.
+if grep -q '"object":"SystemSettings"' "$lines"; then
+  stalwart-cli create Action/ReloadSettings --json '{}' || { echo "calp-apply: the plan is applied but ReloadSettings was refused; the services are not in effect until it runs" >&2; exit 1; }
+  echo "calp-apply: applied, settings reloaded"
+else
+  echo "calp-apply: applied"
+fi

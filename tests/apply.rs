@@ -167,6 +167,40 @@ fn services_without_the_servers_settings_are_refused() {
 }
 
 #[test]
+fn a_snapshot_without_the_servers_own_services_is_refused() {
+    // no `services` at all, and only the three that calp owns: either way the write would erase imap, jmap, smtp, ...
+    let no_services = SNAPSHOT.replace(r#""services":{"caldav""#, r#""notservices":{"caldav""#);
+    assert!(!no_services.contains(r#""services""#));
+    let only_owned = {
+        let mut v = lines(SNAPSHOT);
+        let settings = v.iter_mut().find(|l| l["object"] == "x:SystemSettings").unwrap();
+        for k in ["imap", "jmap", "managesieve", "pop3", "smtp"] {
+            settings["value"]["services"].as_object_mut().unwrap().remove(k);
+        }
+        v.iter().map(|l| format!("{l}\n")).collect::<String>()
+    };
+    for (what, snap) in [("no services", no_services), ("only the owned services", only_owned)] {
+        let err = calp::apply(DECLARATION, &snap).unwrap_err();
+        assert!(err.contains("no services besides caldav, carddav and webdav"), "{what}: {err}");
+    }
+    // through the binary: exit 2 and nothing on stdout
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let snap = dir.join("no-services.ndjson");
+    std::fs::write(&snap, SNAPSHOT.replace(r#""services":{"caldav""#, r#""notservices":{"caldav""#)).unwrap();
+    let decl = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/calendar.json");
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_calp")).args(["apply", decl, snap.to_str().unwrap()]).output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert!(o.stdout.is_empty());
+    // a declaration without services does not need them
+    let roles_only = r#"{"roles":{"Group":{"enabled":["davCalGet"]}}}"#;
+    assert!(calp::apply(roles_only, &snap_text_without_services()).is_ok());
+}
+
+fn snap_text_without_services() -> String {
+    SNAPSHOT.replace(r#""services":{"caldav""#, r#""notservices":{"caldav""#)
+}
+
+#[test]
 fn bad_declarations_are_refused_before_anything_is_rendered() {
     for bad in [
         r#"{"roles":{"User":{"enabled":["emailSend"]}}}"#,
