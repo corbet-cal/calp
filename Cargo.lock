@@ -57,7 +57,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 [[package]]
 name = "cmlp"
 version = "0.4.0"
-source = "git+https://git.corbet.ch/corbet-mail/cmlp.git?rev=f90dfe0c36622d19c49754c734a9abf5a8da3727#f90dfe0c36622d19c49754c734a9abf5a8da3727"
+source = "git+https://git.corbet.ch/corbet-mail/cmlp.git?rev=423e10b7e8cc88122c8af99d4d53e8c8bc4daec1#423e10b7e8cc88122c8af99d4d53e8c8bc4daec1"
 dependencies = [
  "clap",
  "serde",

@@ -10,7 +10,7 @@ readme = "README.md"
 
 [dependencies]
 # The plan model, the snapshot reader and the diff come from cmlp (library); nothing of them is copied here.
-cmlp = { git = "https://git.corbet.ch/corbet-mail/cmlp.git", rev = "f90dfe0c36622d19c49754c734a9abf5a8da3727" }
+cmlp = { git = "https://git.corbet.ch/corbet-mail/cmlp.git", rev = "423e10b7e8cc88122c8af99d4d53e8c8bc4daec1" }
 serde_json = "1"
 
 [profile.release]
