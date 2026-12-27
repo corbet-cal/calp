@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
 # Copyright (C) 2026 Julian Corbet
 # The drift report of the declared calendar settings. READ ONLY: one `stalwart-cli snapshot` of the types calp reads (the management API
 # of the server) and one offline `calp drift` of that snapshot against the declaration (default /plan/calendar.json, from the ConfigMap stalwart-plan).

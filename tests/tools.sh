@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
 # Offline test of tools/calp-drift and tools/calp-apply with stub stalwart-cli and calp on PATH.
 # Usage: tests/tools.sh <path to tools/calp-drift> <path to tools/calp-apply>
 set -euo pipefail

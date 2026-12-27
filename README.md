@@ -90,7 +90,7 @@ Paths (defaults for the job image): `CALP_DECLARATION` (`/plan/calendar.json`), 
 
 `cargo clippy -- -D warnings && cargo test`; the nix package is built by the deployer, nixcal. cmlp is a git dependency pinned by revision in `Cargo.toml`.
 
-License: LGPL-3.0-or-later (COPYING, COPYING.LESSER).
+License: `LGPL-3.0-only WITH LGPL-3.0-linking-exception`; see `LICENSE`.
 
 ## Releases
 

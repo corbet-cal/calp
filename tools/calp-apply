@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: LGPL-3.0-only WITH LGPL-3.0-linking-exception
 # Copyright (C) 2026 Julian Corbet
 # The applier of the declared calendar settings: one `stalwart-cli snapshot` (the live state calp needs, because a permission map or the services
 # are written whole), `calp apply` (the smallest change from that snapshot to the declaration, as NDJSON; nothing when the server already
