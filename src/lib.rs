@@ -377,9 +377,30 @@ pub fn apply(declaration: &str, snapshot: &str) -> Result<Applied, String> {
 /// Drift report and exit code (0 = none, 1 = drift) of declaration vs snapshot.
 pub fn drift(declaration: &str, snapshot: &str) -> Result<(String, u8), String> {
     let want = from_declaration(declaration)?;
-    let have = from_snapshot(snapshot)?;
+    let mut have = from_snapshot(snapshot)?;
+    let undeclared = drop_undeclared_scheduling(&want, &mut have);
     let d = diff::diff(&want, &have);
-    Ok((diff::report(&d), u8::from(!d.is_empty())))
+    let mut report = diff::report(&d);
+    for field in undeclared {
+        report.push_str(&format!("not declared, not compared: CalendarScheduling.{field}\n"));
+    }
+    Ok((report, u8::from(!d.is_empty())))
+}
+
+/// Takes the settings the declaration does not name out of the server's `CalendarScheduling` and returns their names. `apply` leaves
+/// them alone, so they are not drift either: a server version that brings new settings must not turn every report red.
+fn drop_undeclared_scheduling(want: &Plan, have: &mut Plan) -> Vec<String> {
+    let Some(Entry::Singleton(Value::Object(declared))) = want.get("CalendarScheduling") else {
+        return Vec::new();
+    };
+    let Some(Entry::Singleton(Value::Object(server))) = have.get_mut("CalendarScheduling") else {
+        return Vec::new();
+    };
+    let undeclared: Vec<String> = server.keys().filter(|k| !declared.contains_key(*k)).cloned().collect();
+    for k in &undeclared {
+        server.remove(k);
+    }
+    undeclared
 }
 
 #[cfg(test)]
@@ -415,6 +436,15 @@ mod tests {
         let s = snap(50, "\"calendarSchedulingSend\":true,\"davCalGet\":true,\"emailSend\":true");
         let (report, code) = drift(DECL, &s).unwrap();
         assert_eq!((code, report.as_str()), (0, "no drift\n"));
+    }
+
+    #[test]
+    fn a_setting_the_declaration_does_not_name_is_listed_but_is_no_drift() {
+        let s = snap(50, "\"calendarSchedulingSend\":true,\"davCalGet\":true").replace("\"maxRecipients\":50", "\"maxRecipients\":50,\"newInALaterServer\":7");
+        let (report, code) = drift(DECL, &s).unwrap();
+        assert_eq!(code, 0, "{report}");
+        assert!(report.contains("not declared, not compared: CalendarScheduling.newInALaterServer"), "{report}");
+        assert!(report.contains("no drift"), "{report}");
     }
 
     #[test]

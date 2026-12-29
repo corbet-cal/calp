@@ -10,6 +10,9 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin"
 cat > "$work/bin/stalwart-cli" <<'S'
 case "$1" in
+  describe)
+    [ -z "${STUB_DESCRIBE_FAIL:-}" ] || exit 1
+    printf '%s\n' 'Account   An account.' 'CalendarScheduling   Scheduling.' 'Domain   A domain.' 'Role   A role.' 'SystemSettings   Settings.' 'Tenant   A tenant.' 'VideoProvider   New.' ;;
   snapshot)
     echo "$@" > "$STUB_DIR/snapshot-args"
     echo "$STALWART_USER:$STALWART_PASSWORD:$STALWART_URL" > "$STUB_DIR/cli-env"
@@ -47,7 +50,10 @@ reset
 run "$drift"; [ "$rc" = 0 ] || fail "clean drift rc=$rc"
 grep -q "calp-drift: no drift" "$work/out" || fail "no-drift line"
 grep -q -- "--output $work/snap.ndjson CalendarScheduling SystemSettings Role Domain" "$work/snapshot-args" || fail "types: $(cat "$work/snapshot-args")"
-grep -q -- "--allow-unresolved Tenant,AcmeProvider,DnsServer,PublicKey,Certificate,Directory" "$work/snapshot-args" || fail "allow-unresolved"
+grep -q -- "--allow-unresolved Account,Tenant,VideoProvider " "$work/snapshot-args" || fail "allow-unresolved: every type of the server that is not selected"
+STUB_DESCRIBE_FAIL=1 run "$drift"; [ "$rc" = 2 ] || fail "type list failure rc=$rc"
+CALP_UNRESOLVED=Only run "$drift"; grep -q -- "--allow-unresolved Only " "$work/snapshot-args" || fail "override"
+reset; run "$drift"
 [ "$(cat "$work/cli-env")" = "admin:p:a:ss:https://stalwart.invalid:8443" ] || fail "credential split"
 [ "$(cat "$work/calp-args")" = "drift $work/calendar.json $work/snap.ndjson" ] || fail "calp args: $(cat "$work/calp-args")"
 grep -q "p:a:ss" "$work/out" && fail "credential leaked to output"

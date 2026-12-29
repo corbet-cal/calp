@@ -23,9 +23,18 @@ export HOME=/tmp
 
 DECL="${CALP_DECLARATION:-/plan/calendar.json}"
 snap="${CALP_SNAPSHOT:-/tmp/calendar-snapshot.ndjson}"
-# The types calp reads: its two singletons, the roles, and the domain the settings name as their default. The other objects they point at are
-# not read: the CLI refuses a snapshot with a dangling reference unless the type is named here, and the reference is then dropped.
-stalwart-cli snapshot --quiet --allow-unresolved "${CALP_UNRESOLVED:-Tenant,AcmeProvider,DnsServer,PublicKey,Certificate,Directory}" --output "$snap" CalendarScheduling SystemSettings Role Domain \
+# The types calp reads: its two singletons, the roles, and the domain the settings name as their default.
+# The CLI refuses a snapshot with a reference to a type that is not selected, unless that type is named: then the reference is dropped. Every
+# type this server has and this script does not select is named, so that a server version with a new kind of object does not stop the job, and no
+# server is ever asked about a type it does not have (which the CLI refuses too). CALP_UNRESOLVED overrides the list.
+types="CalendarScheduling SystemSettings Role Domain"
+if [ -z "${CALP_UNRESOLVED:-}" ]; then
+  all=$(stalwart-cli describe) || { echo "calp-drift: the server's list of types could not be read" >&2; exit 2; }
+  CALP_UNRESOLVED=$(printf '%s\n' "$all" | awk -v selected=" $types " '$1 ~ /^[A-Za-z0-9]+$/ && !index(selected, " " $1 " ") { printf "%s%s", sep, $1; sep = "," }')
+  [ -n "$CALP_UNRESOLVED" ] || { echo "calp-drift: the server's list of types is empty" >&2; exit 2; }
+fi
+# shellcheck disable=SC2086  # the word split of $types is the point
+stalwart-cli snapshot --quiet --allow-unresolved "$CALP_UNRESOLVED" --output "$snap" $types \
   || { echo "calp-drift: the snapshot of the server failed" >&2; exit 2; }
 
 set +e

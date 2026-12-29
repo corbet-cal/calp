@@ -84,7 +84,8 @@ The release ships `calp-tools-v<version>.tar.gz` with two scripts under `bin/` (
 | `calp-apply` | the same snapshot, `calp apply`, and `stalwart-cli apply --stdin` for its lines; `CALP_APPLY_DRY_RUN=1` has the CLI only validate them. |
 
 Paths (defaults for the job image): `CALP_DECLARATION` (`/plan/calendar.json`), `CALP_CA` (`/ca/ca.crt`), `CALP_SNAPSHOT`, `CALP_LINES`, `CALP_UNRESOLVED`
-(the types the CLI may drop references to). Offline test: `tests/tools.sh`.
+(the types the CLI may drop references to; by default every type the server has
+and the tool does not select). Offline test: `tests/tools.sh`.
 
 ## Build
 
