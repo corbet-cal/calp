@@ -60,8 +60,9 @@ standard error, the lines to standard output; `--dry-run` prints no lines. A sec
 
 ### Limits worth knowing
 
-- **Left alone is still drift.** What apply will not remove (a service, a role or a scheduling field that the server has and the declaration does not mention) stays on
-  the server and `calp drift` keeps reporting it, so the declaration has to name it (or the server be changed by hand) before the drift job goes quiet.
+- **Left alone is still drift, except for scheduling fields.** A service or a role that the server has and the declaration does not mention stays on the server and
+  `calp drift` keeps reporting it, so the declaration has to name it (or the server be changed by hand) before the drift job goes quiet. A scheduling field the
+  declaration does not mention is listed as left alone and is no drift: a new server version brings new fields with defaults of its own.
 - **A role cannot be declared empty.** A role whose `enabled` and `disabled` lists are both empty is not part of the declaration (it reads as "not mentioned"), so the
   declaration cannot say "this role has no calendar permission" and apply never takes the last calendar permission away from a role that is not declared.
 - **The foreign parts come from the normalized snapshot.** The permissions and services that travel along unchanged are read through cmlp's normalizer (sorted keys,

@@ -12,7 +12,7 @@ cat > "$work/bin/stalwart-cli" <<'S'
 case "$1" in
   describe)
     [ -z "${STUB_DESCRIBE_FAIL:-}" ] || exit 1
-    printf '%s\n' 'Account   An account.' 'CalendarScheduling   Scheduling.' 'Domain   A domain.' 'Role   A role.' 'SystemSettings   Settings.' 'Tenant   A tenant.' 'VideoProvider   New.' ;;
+    printf '%s\n' 'Account   An account.' 'CalendarScheduling   Scheduling.' 'Domain   A domain.' 'Role   A role.' 'SystemSettings   Settings.' 'Tenant   A tenant.' 'VideoProvider   New.' '' ;;
   snapshot)
     echo "$@" > "$STUB_DIR/snapshot-args"
     echo "$STALWART_USER:$STALWART_PASSWORD:$STALWART_URL" > "$STUB_DIR/cli-env"

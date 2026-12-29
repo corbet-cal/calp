@@ -25,9 +25,13 @@ lines="${CALP_LINES:-/tmp/calendar-apply.ndjson}"
 # type this server has and this script does not select is named, so that a server version with a new kind of object does not stop the job, and no
 # server is ever asked about a type it does not have (which the CLI refuses too). CALP_UNRESOLVED overrides the list.
 types="CalendarScheduling SystemSettings Role Domain"
-if [ -z "${CALP_UNRESOLVED:-}" ]; then
+CALP_UNRESOLVED="${CALP_UNRESOLVED:-}"
+if [ -z "$CALP_UNRESOLVED" ]; then
   all=$(stalwart-cli describe) || { echo "calp-apply: the server's list of types could not be read" >&2; exit 2; }
-  CALP_UNRESOLVED=$(printf '%s\n' "$all" | awk -v selected=" $types " '$1 ~ /^[A-Za-z0-9]+$/ && !index(selected, " " $1 " ") { printf "%s%s", sep, $1; sep = "," }')
+  # Plain bash: the job image has no awk. The first word of a line is the type's name.
+  while read -r type _; do
+    if [[ $type =~ ^[A-Za-z0-9]+$ && " $types " != *" $type "* ]]; then CALP_UNRESOLVED="${CALP_UNRESOLVED:+$CALP_UNRESOLVED,}$type"; fi
+  done <<<"$all"
   [ -n "$CALP_UNRESOLVED" ] || { echo "calp-apply: the server's list of types is empty" >&2; exit 2; }
 fi
 # shellcheck disable=SC2086  # the word split of $types is the point
